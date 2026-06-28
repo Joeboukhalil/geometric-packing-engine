@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geometric Data Visualization Sandbox</title>
+    <!-- Include D3.js for physics simulation and fluid responsive mapping -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <style>
+        :root {
+            --bg-main: #0b0f19;
+            --panel-bg: #131b2e;
+            --panel-hover: #1e2942;
+            --border-color: #24324f;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --danger: #f43f5e;
+            --input-bg: #090d16;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: var(--panel-bg);
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            height: 65px;
+        }
+
+        header h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.025em;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .main-container {
+            flex: 1;
+            display: flex;
+            height: calc(100vh - 65px);
+            overflow: hidden;
+        }
+
+        #canvas-container {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(circle at center, #162238 0%, #080c14 100%);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .sidebar {
+            width: 360px;
+            background-color: var(--panel-bg);
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            padding: 1.5rem;
+            gap: 1.5rem;
+            box-shadow: -10px 0 30px rgba(0, 0, 0, 0.15);
+            /* Prevent the entire sidebar from breaking page bounds */
+            height: 100%;
+            overflow: hidden;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            flex-shrink: 0; /* Keep panels from crushing under flex pressure */
+        }
+
+        label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+        }
+
+        input {
+            background-color: var(--input-bg);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+        }
+
+        button {
+            background-color: var(--accent);
+            color: #0b0f19;
+            font-weight: 600;
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        button:hover {
+            background-color: var(--accent-hover);
+            transform: translateY(-1px);
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        button.secondary {
+            background-color: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+        }
+
+        button.secondary:hover {
+            background-color: var(--panel-hover);
+            border-color: var(--text-secondary);
+        }
+
+        /* FIXED: Added strict flex-allocation to dynamically fill leftover room */
+        .data-list-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            overflow: hidden; /* Restrict growth beyond screen frame */
+            min-height: 150px;
+        }
+
+        /* FIXED: Enabled standalone vertical scroll rules for items tracking */
+        .data-list {
+            flex: 1;
+            border: 1px solid var(--border-color);
+            background-color: var(--input-bg);
+            border-radius: 0.5rem;
+            overflow-y: auto;
+            padding-right: 2px;
+        }
+
+        /* Custom subtle scrollbar styling for dark-theme coherence */
+        .data-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        .data-list::-webkit-scrollbar-track {
+            background: var(--input-bg);
+        }
+        .data-list::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+        .data-list::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+
+        .data-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.875rem;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .data-item:last-child {
+            border-bottom: none;
+        }
+
+        .data-item-info {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .color-badge {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .remove-btn {
+            background: transparent;
+            color: var(--danger);
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 0.25rem;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+
+        .remove-btn:hover {
+            background-color: rgba(244, 63, 94, 0.1);
+        }
+
+        hr {
+            border: 0;
+            border-top: 1px solid var(--border-color);
+            flex-shrink: 0;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Responsive Breakpoints */
+        @media (max-width: 900px) {
+            body {
+                overflow-y: auto;
+            }
+            .main-container {
+                flex-direction: column;
+                height: auto;
+                overflow: visible;
+            }
+            #canvas-container {
+                height: 50vh;
+                flex: none;
+            }
+            .sidebar {
+                width: 100%;
+                height: auto;
+                border-left: none;
+                border-top: 1px solid var(--border-color);
+                overflow: visible;
+            }
+            .data-list-container {
+                max-height: 350px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Geometric Packing Engine</h1>
+        <button id="download-btn" class="secondary">⬇ Export PNG</button>
+    </header>
+
+    <div class="main-container">
+        <div id="canvas-container">
+            <canvas id="vizCanvas"></canvas>
+        </div>
+
+        <div class="sidebar">
+            <div class="control-group">
+                <label>Dataset controls</label>
+                <button id="random-btn">🎲 Generate Mock Data</button>
+            </div>
+
+            <hr>
+
+            <div class="control-group">
+                <label>Add Custom Element</label>
+                <input type="text" id="node-label" placeholder="Label (e.g., Apple)">
+                <input type="number" id="node-value" placeholder="Value (e.g., 340)" min="1">
+                <button id="add-btn">➕ Inject Node</button>
+            </div>
+
+            <div class="data-list-container">
+                <label>Live Registry</label>
+                <div class="data-list" id="data-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- System Settings & Setup ---
+        const canvas = document.getElementById('vizCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+        const dataListDisplay = document.getElementById('data-list');
+
+        const PALETTE = ['#38bdf8', '#fbbf24', '#34d399', '#f472b6', '#a78bfa', '#fb7185', '#2dd4bf', '#fb923c'];
+        
+        let nodes = [
+            { id: "1", label: "Alpha", value: 480, color: "#38bdf8" },
+            { id: "2", label: "Beta", value: 320, color: "#fbbf24" },
+            { id: "3", label: "Gamma", value: 290, color: "#34d399" },
+            { id: "4", label: "Delta", value: 220, color: "#f472b6" },
+            { id: "5", label: "Epsilon", value: 160, color: "#a78bfa" },
+            { id: "6", label: "Zeta", value: 95, color: "#fb7185" }
+        ];
+
+        let simulation;
+        let draggedNode = null;
+        
+        let layoutWidth = 0;
+        let layoutHeight = 0;
+
+        // --- Simulation Engine ---
+        function initSimulation() {
+            const maxValue = d3.max(nodes, d => d.value) || 1;
+            
+            const scaleFactor = Math.max(0.4, 1 - (nodes.length * 0.03));
+            const maxRadius = Math.min(layoutWidth, layoutHeight) * 0.09 * scaleFactor; 
+            const minRadius = Math.max(14, Math.min(layoutWidth, layoutHeight) * 0.02);
+
+            nodes.forEach(node => {
+                const ratio = node.value / maxValue;
+                node.radius = minRadius + Math.sqrt(ratio) * (maxRadius - minRadius);
+                
+                if (node.x === undefined || isNaN(node.x)) node.x = layoutWidth / 2 + (Math.random() - 0.5) * 60;
+                if (node.y === undefined || isNaN(node.y)) node.y = layoutHeight / 2 + (Math.random() - 0.5) * 60;
+            });
+
+            if (simulation) simulation.stop();
+
+            simulation = d3.forceSimulation(nodes)
+                .force("center", d3.forceCenter(layoutWidth / 2, layoutHeight / 2).strength(0.02))
+                .force("x", d3.forceX(layoutWidth / 2).strength(0.09)) 
+                .force("y", d3.forceY(layoutHeight / 2).strength(0.09)) 
+                .force("charge", d3.forceManyBody().strength(-4)) 
+                .force("collide", d3.forceCollide().radius(d => d.radius + 3).iterations(4))
+                .on("tick", render);
+        }
+
+        // --- Vector Rendering Loop ---
+        function render() {
+            ctx.clearRect(0, 0, layoutWidth, layoutHeight);
+
+            nodes.forEach(node => {
+                node.x = Math.max(node.radius + 5, Math.min(layoutWidth - node.radius - 5, node.x));
+                node.y = Math.max(node.radius + 5, Math.min(layoutHeight - node.radius - 5, node.y));
+
+                // Outer Soft Glow Effect
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.radius, 0, 2 * Math.PI);
+                ctx.fillStyle = node.color;
+                ctx.globalAlpha = 0.15;
+                ctx.fill();
+
+                // Main Core Circle Body
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.radius - 1.5, 0, 2 * Math.PI);
+                ctx.fillStyle = node.color;
+                ctx.globalAlpha = 0.85;
+                ctx.fill();
+                
+                // Sleek Clean Border Rim
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#ffffff';
+                ctx.globalAlpha = 0.3;
+                ctx.stroke();
+
+                // Labels configuration
+                ctx.globalAlpha = 1.0;
+                ctx.fillStyle = "#0b0f19";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+
+                let fontSize = Math.max(8, Math.floor(node.radius * 0.26));
+                ctx.font = `bold ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+                
+                let displayLabel = node.label;
+                if (ctx.measureText(displayLabel).width > (node.radius * 1.6)) {
+                    displayLabel = displayLabel.slice(0, Math.max(3, Math.floor(node.radius / 7))) + "..";
+                }
+
+                if (node.radius > 18) {
+                    ctx.fillText(displayLabel, node.x, node.y - (fontSize * 0.4));
+                    ctx.font = `${fontSize * 0.75}px sans-serif`;
+                    ctx.fillStyle = "rgba(11, 15, 25, 0.7)";
+                    ctx.fillText(node.value, node.x, node.y + (fontSize * 0.8));
+                } else {
+                    ctx.fillText(displayLabel, node.x, node.y);
+                }
+            });
+        }
+
+        // --- Interaction Logic & Pointer Management ---
+        function setupInteractions() {
+            function getMousePos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return {
+                    x: (clientX - rect.left),
+                    y: (clientY - rect.top)
+                };
+            }
+
+            function dragStart(e) {
+                const pos = getMousePos(e);
+                draggedNode = nodes.find(node => {
+                    const distance = Math.hypot(node.x - pos.x, node.y - pos.y);
+                    return distance < node.radius;
+                });
+
+                if (draggedNode) {
+                    simulation.alphaTarget(0.2).restart();
+                    draggedNode.fx = draggedNode.x;
+                    draggedNode.fy = draggedNode.y;
+                }
+            }
+
+            function dragMove(e) {
+                if (!draggedNode) return;
+                const pos = getMousePos(e);
+                draggedNode.fx = pos.x;
+                draggedNode.fy = pos.y;
+            }
+
+            function dragEnd() {
+                if (!draggedNode) return;
+                simulation.alphaTarget(0);
+                draggedNode.fx = null;
+                draggedNode.fy = null;
+                draggedNode = null;
+            }
+
+            canvas.addEventListener('mousedown', dragStart);
+            canvas.addEventListener('mousemove', dragMove);
+            window.addEventListener('mouseup', dragEnd);
+
+            canvas.addEventListener('touchstart', dragStart, { passive: true });
+            canvas.addEventListener('touchmove', dragMove, { passive: true });
+            window.addEventListener('touchend', dragEnd);
+        }
+
+        // --- Dynamic Control UI Methods ---
+        function syncUIRegistry() {
+            dataListDisplay.innerHTML = '';
+            nodes.forEach(node => {
+                const div = document.createElement('div');
+                div.className = 'data-item';
+                div.innerHTML = `
+                    <div class="data-item-info">
+                        <span class="color-badge" style="background-color: ${node.color}"></span>
+                        <strong>${node.label}</strong> <span style="color: var(--text-secondary)">(${node.value})</span>
+                    </div>
+                    <button class="remove-btn" data-id="${node.id}">✕</button>
+                `;
+                dataListDisplay.appendChild(div);
+            });
+
+            document.querySelectorAll('.remove-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const targetId = e.target.getAttribute('data-id');
+                    nodes = nodes.filter(n => n.id !== targetId);
+                    syncUIRegistry();
+                    initSimulation();
+                    simulation.alpha(1).restart();
+                });
+            });
+        }
+
+        // --- Responsive Sizing Adaptations ---
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            const rect = container.getBoundingClientRect();
+            
+            layoutWidth = rect.width;
+            layoutHeight = rect.height;
+
+            canvas.width = layoutWidth * dpr;
+            canvas.height = layoutHeight * dpr;
+            canvas.style.width = `${layoutWidth}px`;
+            canvas.style.height = `${layoutHeight}px`;
+            
+            ctx.resetTransform();
+            ctx.scale(dpr, dpr);
+            
+            initSimulation();
+            if (simulation) simulation.alpha(0.5).restart();
+        }
+
+        // --- Action Events Handling ---
+        document.getElementById('add-btn').addEventListener('click', () => {
+            const labelInput = document.getElementById('node-label');
+            const valueInput = document.getElementById('node-value');
+            const label = labelInput.value.trim();
+            const value = parseInt(valueInput.value);
+
+            if (!label || isNaN(value) || value <= 0) {
+                alert("Please declare valid node names and numerical dimensions values.");
+                return;
+            }
+
+            const randomColor = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+            nodes.push({
+                id: Date.now().toString(),
+                label: label,
+                value: value,
+                color: randomColor
+            });
+
+            labelInput.value = '';
+            valueInput.value = '';
+            syncUIRegistry();
+            initSimulation();
+            simulation.alpha(1).restart();
+            
+            // Auto-scroll to the bottom of the registry list when a new item is appended
+            setTimeout(() => {
+                dataListDisplay.scrollTop = dataListDisplay.scrollHeight;
+            }, 50);
+        });
+
+        document.getElementById('random-btn').addEventListener('click', () => {
+            const randomPool = ['Tech', 'Health', 'Retail', 'Gaming', 'Finance', 'Energy', 'SaaS', 'Crypto', 'AI', 'Logistics', 'Travel', 'Media'];
+            const sampleSize = 8 + Math.floor(Math.random() * 6); 
+            nodes = [];
+            
+            for (let i = 0; i < sampleSize; i++) {
+                const label = randomPool[Math.floor(Math.random() * randomPool.length)] + `-${Math.floor(Math.random() * 90 + 10)}`;
+                const value = Math.floor(Math.random() * 500) + 50;
+                nodes.push({
+                    id: i.toString(),
+                    label: label,
+                    value: value,
+                    color: PALETTE[i % PALETTE.length]
+                });
+            }
+            syncUIRegistry();
+            initSimulation();
+            simulation.alpha(1).restart();
+        });
+
+        document.getElementById('download-btn').addEventListener('click', () => {
+            const exportCanvas = document.createElement('canvas');
+            exportCanvas.width = canvas.width;
+            exportCanvas.height = canvas.height;
+            const exportCtx = exportCanvas.getContext('2d');
+
+            const grad = exportCtx.createRadialGradient(
+                exportCanvas.width / 2, exportCanvas.height / 2, 0, 
+                exportCanvas.width / 2, exportCanvas.height / 2, 
+                Math.max(exportCanvas.width, exportCanvas.height)
+            );
+            grad.addColorStop(0, '#162238');
+            grad.addColorStop(1, '#080c14');
+            exportCtx.fillStyle = grad;
+            exportCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+
+            exportCtx.drawImage(canvas, 0, 0);
+
+            const link = document.createElement('a');
+            link.download = `geometric-packing-export-${Date.now()}.png`;
+            link.href = exportCanvas.toDataURL('image/png');
+            link.click();
+        });
+
+        // --- Initialization ---
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('DOMContentLoaded', () => {
+            resizeCanvas();
+            setupInteractions();
+            syncUIRegistry();
+        });
+    </script>
+</body>
+</html>
